@@ -7,7 +7,8 @@ const LABEL: Record<AttStatus, { full: string; compact: string }> = {
   ABSENT: { full: "Skip", compact: "✕" },
 };
 
-/** Three-way self-mark: Present · OD · Skip. The current status is the pressed segment. */
+/** Three-way self-mark: Present · OD · Skip. The current status is the pressed segment;
+ *  clicking it again clears the mark (back to "not marked"). */
 export function MarkControl({ sessionId, status, size = "md" }: { sessionId: string; status?: string | null; size?: "md" | "sm" }) {
   return (
     <div className={"mark" + (size === "sm" ? " mark-sm" : "")} role="group" aria-label="Mark attendance">
@@ -16,11 +17,12 @@ export function MarkControl({ sessionId, status, size = "md" }: { sessionId: str
         return (
           <form action={markSelf} key={s}>
             <input type="hidden" name="sessionId" value={sessionId} />
-            <input type="hidden" name="status" value={s} />
+            <input type="hidden" name="status" value={on ? "CLEAR" : s} />
             <button
               data-on={on ? "1" : "0"}
-              title={STATUS_META[s].label}
+              title={on ? `Marked ${STATUS_META[s].label} — click again to clear` : `Mark ${STATUS_META[s].label}`}
               aria-pressed={on}
+              aria-label={on ? `Clear ${STATUS_META[s].label} mark` : `Mark ${STATUS_META[s].label}`}
               style={on ? { color: STATUS_META[s].color } : undefined}
             >
               {size === "sm" ? LABEL[s].compact : LABEL[s].full}

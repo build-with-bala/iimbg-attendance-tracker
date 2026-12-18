@@ -31,6 +31,27 @@ try {
       }
     }
   }
+  const { skipLadder, bandReachable } = require(path.join(dir, 'grades'));
+  const rungs = (p, h, t) => skipLadder(p, h, t).map((r) => [r.skips, r.extra]);
+  assert.deepEqual(rungs(0, 0, 20), [[4, 4], [8, 4], [10, 2]], 'fresh 3-credit course: 4 safe, +4 at -1, +2 at -2');
+  assert.deepEqual(rungs(4, 6, 20), [[2, 2], [6, 4], [8, 2]]);
+  assert.deepEqual(rungs(3, 8, 20), [[null, null], [3, 3], [5, 2]], '80% locked once 5 of 20 are missed');
+  assert.deepEqual(rungs(1, 12, 20), [[null, null], [null, null], [null, null]]);
+  for (let total = 1; total <= 40; total++) {
+    for (let held = 0; held <= total; held++) {
+      for (let present = 0; present <= held; present++) {
+        const L = skipLadder(present, held, total);
+        let prev = 0;
+        for (const r of L) {
+          assert.equal(r.reachable, bandReachable(present, held, total, r.floor));
+          if (r.skips == null) continue;
+          assert(r.skips >= prev, 'lower bands never allow fewer skips');
+          assert((present + total - held - r.skips) * 100 >= r.floor * total, 'the band still holds after those skips');
+          prev = r.skips;
+        }
+      }
+    }
+  }
   const { attendanceToDate, sessionHasEnded } = require(path.join(dir, 'attendance-to-date'));
   const sessions = [
     { courseId: 'a', date: '2026-11-01', slot: '09:00-10:30', status: 'PRESENT' },
@@ -48,7 +69,7 @@ try {
   assert(sessionHasEnded('2026-11-02', '09:00-10:30', new Date('2026-11-02T05:00:00Z')));
   assert(!sessionHasEnded('2026-11-02', '09:00-10:30', new Date('2026-11-02T04:59:59Z')));
   assert(!sessionHasEnded('2026-11-02', 'unknown', now));
-  console.log('PASS: credit totals, exhaustive skip budgets, OD/unmarked counts, future classes and IST boundaries');
+  console.log('PASS: credit totals, exhaustive skip budgets, per-grade skip ladder, OD/unmarked counts, future classes and IST boundaries');
 } finally {
   fs.rmSync(dir, { recursive: true, force: true });
 }
