@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { weeklyTrend } from "@/lib/analytics";
 import { mySubjects, studentSafety, studentDay, sectionChoices, studentAttendanceToDate, ROMAN } from "@/lib/insights";
 import { saveSections } from "@/lib/actions";
-import { POLICY, type Safety, type LadderStep } from "@/lib/grades";
+import { POLICY, nextDropSkips, type Safety } from "@/lib/grades";
 import { formatDay, sessionKey } from "@/lib/dates";
 import { TrendLine } from "@/components/Charts";
 import { AttendanceCount } from "@/components/AttendanceCount";
@@ -108,18 +108,6 @@ async function TodayBlock({ studentId, compact = false }: { studentId: string; c
   );
 }
 
-// One rung of the skip ladder: cumulative skips left for that band, "+N" = extra over the band above.
-function LadderCell({ step, first }: { step: LadderStep; first: boolean }) {
-  if (step.skips == null) return <td className="code" style={{ textAlign: "right", color: "var(--faint)" }} title={`${step.floor}% no longer reachable`}>locked</td>;
-  const color = first ? (step.skips === 0 ? "var(--bad)" : "var(--good)") : "var(--text)";
-  return (
-    <td className="num" style={{ textAlign: "right", fontWeight: first ? 600 : 500, color, whiteSpace: "nowrap" }}>
-      {step.skips}
-      {!first && step.extra != null && step.extra > 0 && step.extra !== step.skips && <span className="code" style={{ marginLeft: ".3rem", color: "var(--muted)" }}>+{step.extra}</span>}
-    </td>
-  );
-}
-
 export async function StandingView({ studentId }: { studentId: string }) {
   const [{ overall, courses }, trend, tillDate] = await Promise.all([studentSafety(studentId), weeklyTrend(studentId), studentAttendanceToDate(studentId)]);
   const h = headline(overall);
@@ -149,18 +137,12 @@ export async function StandingView({ studentId }: { studentId: string }) {
       <TodayBlock studentId={studentId} compact />
 
       <div className="card">
-        <div className="eyebrow" style={{ marginBottom: ".2rem" }}>By course — how many you can skip, per grade</div>
-        <p className="code" style={{ marginBottom: ".9rem", lineHeight: 1.6 }}>
-          Skips left from today, counted against the full course (from credits). Each column is the total you can still skip and finish in that band:
-          ≥80% Safe · 60–79% −1 grade · 50–59% −2 grades · below 50% F. Unmarked past classes still need recording.
-        </p>
+        <div className="eyebrow" style={{ marginBottom: ".9rem" }}>By course — classes you can miss before the next grade drop</div>
         <div className="scroll-x"><table><thead><tr>
           <th>Course</th>
           <th style={{ textAlign: "right" }}>Attended / till date</th>
           <th style={{ textAlign: "right" }}>Full course</th>
-          <th style={{ textAlign: "right" }} title="Skips left and still ≥80%">Stay Safe</th>
-          <th style={{ textAlign: "right" }} title="Skips left and still ≥60% (accepting −1 grade)">Take −1</th>
-          <th style={{ textAlign: "right" }} title="Skips left and still ≥50% (accepting −2 grades)">Take −2</th>
+          <th style={{ textAlign: "right" }}>Can miss</th>
           <th style={{ textAlign: "right" }}>Grade</th>
         </tr></thead><tbody>
           {courses.map((c) => (
@@ -168,7 +150,9 @@ export async function StandingView({ studentId }: { studentId: string }) {
               <td style={{ fontWeight: 500 }}>{c.name}{c.od > 0 && <span className="code" style={{ color: "var(--accent-2)", marginLeft: ".45rem", whiteSpace: "nowrap" }}>+{c.od} OD</span>}</td>
               <td style={{ textAlign: "right" }}><AttendanceCount counts={tillDate.byCourse.get(c.id)} compact /></td>
               <td className="num" style={{ textAlign: "right" }}>{c.total}</td>
-              {c.ladder.map((step, i) => <LadderCell key={step.label} step={step} first={i === 0} />)}
+              {(() => { const n = nextDropSkips(c.ladder); return n == null
+                ? <td className="num" style={{ textAlign: "right", color: "var(--faint)" }}>—</td>
+                : <td className="num" style={{ textAlign: "right", fontWeight: 600, color: n === 0 ? "var(--bad)" : "var(--good)" }}>{n}</td>; })()}
               <td style={{ textAlign: "right" }}><span style={{ color: toneColor(c.status.tone), fontFamily: "var(--font-mono)", fontSize: ".75rem" }}>{c.status.label}</span></td>
             </tr>
           ))}

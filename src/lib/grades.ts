@@ -59,6 +59,13 @@ export function skipLadder(present: number, held: number, total: number): Ladder
   });
 }
 
+// Skips left before the grade drops one band from where it stands now: the
+// first band still reachable on the ladder. null once even 50% is out of reach.
+export function nextDropSkips(ladder: LadderStep[]): number | null {
+  const step = ladder.find((r) => r.skips != null);
+  return step ? step.skips : null;
+}
+
 export type Safety = {
   present: number; held: number; total: number; remaining: number;
   missed: number;                // held − present: misses spent so far

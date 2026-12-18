@@ -52,6 +52,10 @@ try {
       }
     }
   }
+  const { nextDropSkips } = require(path.join(dir, 'grades'));
+  assert.equal(nextDropSkips(skipLadder(0, 0, 20)), 4, 'fresh course: 4 before dropping below Safe');
+  assert.equal(nextDropSkips(skipLadder(3, 8, 20)), 3, 'Safe locked: 3 more before -1 becomes -2');
+  assert.equal(nextDropSkips(skipLadder(1, 12, 20)), null, 'F locked: nothing left to protect');
   const { attendanceToDate, sessionHasEnded } = require(path.join(dir, 'attendance-to-date'));
   const sessions = [
     { courseId: 'a', date: '2026-11-01', slot: '09:00-10:30', status: 'PRESENT' },
@@ -69,7 +73,7 @@ try {
   assert(sessionHasEnded('2026-11-02', '09:00-10:30', new Date('2026-11-02T05:00:00Z')));
   assert(!sessionHasEnded('2026-11-02', '09:00-10:30', new Date('2026-11-02T04:59:59Z')));
   assert(!sessionHasEnded('2026-11-02', 'unknown', now));
-  console.log('PASS: credit totals, exhaustive skip budgets, per-grade skip ladder, OD/unmarked counts, future classes and IST boundaries');
+  console.log('PASS: credit totals, exhaustive skip budgets, per-grade skip ladder, next-drop skips, OD/unmarked counts, future classes and IST boundaries');
 } finally {
   fs.rmSync(dir, { recursive: true, force: true });
 }
