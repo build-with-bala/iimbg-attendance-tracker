@@ -19,4 +19,4 @@ export function middleware(req: NextRequest) {
 
 // auth/start + auth/complete are browser redirects that ride the web session
 // cookie — they must not be cross-origin readable, so they stay out of CORS.
-export const config = { matcher: ["/api/mobile/me", "/api/mobile/standing", "/api/mobile/today", "/api/mobile/attendance", "/api/mobile/auth/demo"] };
+export const config = { matcher: ["/api/mobile/me", "/api/mobile/standing", "/api/mobile/today", "/api/mobile/attendance", "/api/mobile/auth/demo", "/api/mobile/auth/token"] };

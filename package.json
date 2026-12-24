@@ -9,7 +9,8 @@
     "lint": "next lint",
     "seed": "node --loader ts-node/esm scripts/seed.ts",
     "prisma:push": "prisma db push",
-    "test": "node scripts/test-attendance.cjs"
+    "test": "node scripts/test-attendance.cjs",
+    "test:api": "node scripts/test-mobile-api.mjs"
   },
   "prisma": {
     "seed": "node scripts/seed.mjs"
