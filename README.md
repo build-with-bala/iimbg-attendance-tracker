@@ -33,6 +33,17 @@ ECAP_SQLITE="/path/db.sqlite3" SCHEDULE_XLSX="/path/Schedule_DBM03_TERM IV (FINA
 npm run dev
 ```
 
+## Tests
+```bash
+npm test                    # attendance maths
+npm run build && DATABASE_URL=<empty local Postgres> npm run test:api   # /api/mobile/*, wipes that database
+```
+
+## Mobile API
+`/api/mobile/*` serves the native app with bearer tokens. The app signs in through the
+site's own Google login and swaps a short-lived, PKCE-bound code for a 30-day token.
+Optional env: `MOBILE_JWT_SECRET` (falls back to `AUTH_SECRET`).
+
 ## Seeding (never commit ECAP sources)
 The seed reads the ECAP sqlite + a schedule xlsx and writes to `DATABASE_URL`.
 Run it locally against the production Postgres at deploy time. Configure with

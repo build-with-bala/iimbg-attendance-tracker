@@ -4,32 +4,16 @@ import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/viewer";
 import { revalidatePath } from "next/cache";
 import { normalizeStatus } from "@/lib/status";
+import { markOwnAttendance } from "@/lib/self-mark";
 
 // Student marks their own attendance for one session (must be enrolled).
 export async function markSelf(formData: FormData) {
   const session = await auth();
   if (!session?.user?.email) throw new Error("unauth");
-  const student = await prisma.student.findUnique({ where: { email: session.user.email.toLowerCase() } });
-  if (!student) throw new Error("no student");
-  const sessionId = String(formData.get("sessionId"));
-  const raw = String(formData.get("status") ?? "").toUpperCase();
-  const ses = await prisma.session.findUnique({ where: { id: sessionId } });
-  if (!ses) throw new Error("no session");
-  const enrolled = await prisma.enrollment.findUnique({ where: { studentId_courseId: { studentId: student.id, courseId: ses.courseId } } });
-  if (!enrolled) throw new Error("not enrolled");
   // Clicking the already-selected button sends CLEAR: undo a wrong mark so the
   // class goes back to "not marked" (no row), rather than forcing a wrong status.
-  if (raw === "CLEAR") {
-    await prisma.attendance.deleteMany({ where: { sessionId, studentId: student.id } });
-    revalidatePath("/student");
-    return;
-  }
-  const status = normalizeStatus(raw);
-  await prisma.attendance.upsert({
-    where: { sessionId_studentId: { sessionId, studentId: student.id } },
-    create: { sessionId, studentId: student.id, status, markedBy: "self:" + student.email },
-    update: { status, markedBy: "self:" + student.email, markedAt: new Date() },
-  });
+  const raw = String(formData.get("status") ?? "").toUpperCase();
+  await markOwnAttendance(session.user.email, String(formData.get("sessionId")), raw === "CLEAR" ? null : normalizeStatus(raw));
   revalidatePath("/student");
 }
 
