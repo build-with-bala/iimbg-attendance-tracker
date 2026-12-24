@@ -1,12 +1,13 @@
+import { CURRENT_TERM } from "@/lib/terms";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { weeklyTrend } from "@/lib/analytics";
-import { mySubjects, studentSafety, studentDay, sectionChoices } from "@/lib/insights";
+import { mySubjects, studentSafety, studentDay, sectionChoices, studentAttendanceToDate, ROMAN } from "@/lib/insights";
 import { saveSections } from "@/lib/actions";
-import { POLICY, type Safety } from "@/lib/grades";
+import { POLICY, nextDropSkips, type Safety } from "@/lib/grades";
 import { formatDay, sessionKey } from "@/lib/dates";
 import { TrendLine } from "@/components/Charts";
-import { Ring, Meter } from "@/components/Ring";
+import { AttendanceCount } from "@/components/AttendanceCount";
 import { AnimatedNumber } from "@/components/AnimatedNumber";
 import { GradeGauge } from "@/components/GradeGauge";
 import { MarkControl, StatusPill } from "@/components/MarkControl";
@@ -17,11 +18,14 @@ function Empty({ children }: { children: React.ReactNode }) {
 
 // ---- Section onboarding: pick your section for each multi-section elective ----
 export async function SectionOnboarding({ studentId, blocking = true }: { studentId: string; blocking?: boolean }) {
-  const choices = await sectionChoices(studentId);
+  const all = await sectionChoices(studentId);
+  // While blocking, only ask about electives still missing a section (a new term's);
+  // earlier picks stay as they are and remain editable in the Sections tab.
+  const choices = blocking ? all.filter((c) => !c.chosen) : all;
   if (choices.length === 0) return null;
   return (
     <form action={saveSections} className="card" style={{ maxWidth: "44rem", margin: "0 auto" }}>
-      <div className="eyebrow">{blocking ? "One-time setup" : "Your sections"}</div>
+      <div className="eyebrow">{blocking ? `Term ${ROMAN[choices[0].term] ?? choices[0].term} setup` : "Your sections"}</div>
       <h2 style={{ fontSize: "1.5rem", margin: ".5rem 0 .3rem" }}>Which section are you in?</h2>
       <p style={{ color: "var(--muted)", fontSize: ".9rem", margin: "0 0 1.3rem", lineHeight: 1.5 }}>
         {choices.length === 1 ? "One of your electives runs" : `${choices.length} of your electives run`} in multiple sections and the timetable can&apos;t tell which one is yours. Pick yours so we only show your classes — you can change this here anytime.
@@ -29,7 +33,7 @@ export async function SectionOnboarding({ studentId, blocking = true }: { studen
       <div style={{ display: "grid", gap: "1rem" }}>
         {choices.map((c) => (
           <div key={c.courseId} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: ".6rem", paddingBottom: ".9rem", borderBottom: "1px solid var(--divider)" }}>
-            <span style={{ fontFamily: "var(--font-display)", fontSize: "1.02rem" }}>{c.name}</span>
+            <span style={{ fontFamily: "var(--font-display)", fontSize: "1.02rem" }}>{c.name} <span className="code" style={{ color: "var(--muted)", fontSize: ".75rem" }}>Term {ROMAN[c.term] ?? c.term}</span></span>
             <span className="mark" role="radiogroup" aria-label={`Section for ${c.name}`}>
               {c.sections.map((s) => (
                 <label key={s} className="secpick">
@@ -105,13 +109,13 @@ async function TodayBlock({ studentId, compact = false }: { studentId: string; c
 }
 
 export async function StandingView({ studentId }: { studentId: string }) {
-  const [{ overall, courses }, trend] = await Promise.all([studentSafety(studentId), weeklyTrend(studentId)]);
+  const [{ overall, courses }, trend, tillDate] = await Promise.all([studentSafety(studentId), weeklyTrend(studentId), studentAttendanceToDate(studentId)]);
   const h = headline(overall);
 
   return (
     <div className="space-y-5">
       <div className="card tilt" data-stack style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: "2.6rem", alignItems: "center", padding: "2rem 2.2rem" }}>
-        <div style={{ justifySelf: "center" }}><Ring value={overall.pct} size={214} label="attendance" /></div>
+        <div style={{ justifySelf: "center" }}><AttendanceCount counts={tillDate.overall} /></div>
         <div style={{ minWidth: 0 }}>
           <div className="eyebrow">{h.kicker}</div>
           <div style={{ display: "flex", alignItems: "baseline", gap: ".5rem", margin: ".4rem 0 .1rem" }}>
@@ -133,15 +137,22 @@ export async function StandingView({ studentId }: { studentId: string }) {
       <TodayBlock studentId={studentId} compact />
 
       <div className="card">
-        <div className="eyebrow" style={{ marginBottom: ".2rem" }}>By course — where you can skip</div>
-        <p className="code" style={{ marginBottom: ".9rem" }}>Least room first. "Skip" = classes you can still miss and end ≥80%.</p>
-        <div className="scroll-x"><table><thead><tr><th>Course</th><th style={{ textAlign: "right" }}>You</th><th></th><th style={{ textAlign: "right" }}>Can skip</th><th style={{ textAlign: "right" }}>Grade</th></tr></thead><tbody>
+        <div className="eyebrow" style={{ marginBottom: ".9rem" }}>By course — classes you can miss before the next grade drop</div>
+        <div className="scroll-x"><table><thead><tr>
+          <th>Course</th>
+          <th style={{ textAlign: "right" }}>Attended / till date</th>
+          <th style={{ textAlign: "right" }}>Full course</th>
+          <th style={{ textAlign: "right" }}>Can miss</th>
+          <th style={{ textAlign: "right" }}>Grade</th>
+        </tr></thead><tbody>
           {courses.map((c) => (
             <tr key={c.id}>
               <td style={{ fontWeight: 500 }}>{c.name}{c.od > 0 && <span className="code" style={{ color: "var(--accent-2)", marginLeft: ".45rem", whiteSpace: "nowrap" }}>+{c.od} OD</span>}</td>
-              <td className="num" style={{ textAlign: "right" }}>{c.pct ?? "—"}%</td>
-              <td style={{ width: 74 }}><Meter value={c.pct} width={62} /></td>
-              <td className="num" style={{ textAlign: "right", fontWeight: 600, color: c.skipSafe === 0 ? "var(--bad)" : "var(--text)" }}>{c.skipSafe}</td>
+              <td style={{ textAlign: "right" }}><AttendanceCount counts={tillDate.byCourse.get(c.id)} compact /></td>
+              <td className="num" style={{ textAlign: "right" }}>{c.total}</td>
+              {(() => { const n = nextDropSkips(c.ladder); return n == null
+                ? <td className="num" style={{ textAlign: "right", color: "var(--faint)" }}>—</td>
+                : <td className="num" style={{ textAlign: "right", fontWeight: 600, color: n === 0 ? "var(--bad)" : "var(--good)" }}>{n}</td>; })()}
               <td style={{ textAlign: "right" }}><span style={{ color: toneColor(c.status.tone), fontFamily: "var(--font-mono)", fontSize: ".75rem" }}>{c.status.label}</span></td>
             </tr>
           ))}
@@ -149,14 +160,11 @@ export async function StandingView({ studentId }: { studentId: string }) {
       </div>
 
       <div className="two-col" style={{ display: "grid", gridTemplateColumns: "1.2fr 1fr", gap: "1.3rem" }}>
-        <div className="card"><div className="eyebrow" style={{ marginBottom: ".9rem" }}>Weekly trend</div>{trend.length ? <TrendLine data={trend} /> : <Empty>Mark a class to start your trend.</Empty>}</div>
-        <div className="card">
-          <div className="eyebrow" style={{ marginBottom: ".9rem" }}>You vs class</div>
-          {courses.length ? (
-            <div className="scroll-x"><table><thead><tr><th>Course</th><th style={{ textAlign: "right" }}>You</th><th></th></tr></thead><tbody>
-              {courses.map((c) => (<tr key={c.id}><td>{c.name}</td><td className="num" style={{ textAlign: "right" }}>{c.pct ?? "—"}%</td><td style={{ width: 70 }}><Meter value={c.pct} width={60} /></td></tr>))}
-            </tbody></table></div>
-          ) : <Empty>No attendance recorded yet.</Empty>}
+        <div className="card" style={{ minWidth: 0, overflow: "hidden" }}><div className="eyebrow" style={{ marginBottom: ".9rem" }}>Weekly trend</div>{trend.length ? <TrendLine data={trend} /> : <Empty>Mark a class to start your trend.</Empty>}</div>
+        <div className="card" style={{ minWidth: 0 }}>
+          <div className="eyebrow" style={{ marginBottom: ".9rem" }}>Recording status</div>
+          <p className="num">{tillDate.overall.marked} of {tillDate.overall.total} completed classes recorded</p>
+          <p className="code" style={{ marginTop: ".7rem", lineHeight: 1.7 }}>{tillDate.overall.unmarked > 0 ? `${tillDate.overall.unmarked} classes still need marking. Unmarked does not mean absent.` : "All completed classes have been recorded."} Classes later today and in the future are excluded from the attendance count.</p>
         </div>
       </div>
     </div>
@@ -193,8 +201,8 @@ export async function MySubjectsView({ studentId }: { studentId: string }) {
   );
 }
 
-export async function MarkMeView({ studentId }: { studentId: string }) {
-  const enr = await prisma.enrollment.findMany({ where: { studentId }, select: { courseId: true, section: true } });
+export async function MarkMeView({ studentId, term = CURRENT_TERM }: { studentId: string; term?: number }) {
+  const enr = await prisma.enrollment.findMany({ where: { studentId, course: { term } }, select: { courseId: true, section: true } });
   const secOf = new Map(enr.map((e) => [e.courseId, e.section]));
   const sessions = (await prisma.session.findMany({ where: { courseId: { in: enr.map((e) => e.courseId) } }, include: { course: true }, orderBy: [{ date: "asc" }, { slot: "asc" }] }))
     .filter((s) => s.section === "" || !secOf.get(s.courseId) || s.section === secOf.get(s.courseId));

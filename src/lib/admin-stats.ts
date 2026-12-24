@@ -1,20 +1,21 @@
+import { CURRENT_TERM } from "./terms";
 import { prisma } from "./prisma";
 import { isPresent, isOD } from "./status";
 import { todayKey, sessionKey } from "./dates";
 import { effectiveSessionTotals } from "./insights";
-import { POLICY, gradeStatus } from "./grades";
+import { POLICY, gradeStatus, creditClassTotal } from "./grades";
 
 const pct = (p: number, t: number) => (t === 0 ? null : Math.round((p / t) * 1000) / 10);
 
 /** One pass over a programme's attendance, reused by every console page. */
 export async function consoleFacts(program: string) {
   const [courses, students, sessions, enrollments, attendance] = await Promise.all([
-    prisma.course.findMany({ where: { program }, orderBy: [{ term: "asc" }, { code: "asc" }] }),
+    prisma.course.findMany({ where: { program, term: CURRENT_TERM }, orderBy: [{ term: "asc" }, { code: "asc" }] }),
     prisma.student.findMany({ where: { program }, orderBy: { studentId: "asc" } }),
-    prisma.session.findMany({ where: { course: { program } }, include: { course: true }, orderBy: [{ date: "asc" }, { slot: "asc" }] }),
-    prisma.enrollment.findMany({ where: { course: { program } } }),
+    prisma.session.findMany({ where: { course: { program, term: CURRENT_TERM } }, include: { course: true }, orderBy: [{ date: "asc" }, { slot: "asc" }] }),
+    prisma.enrollment.findMany({ where: { course: { program, term: CURRENT_TERM } } }),
     prisma.attendance.findMany({
-      where: { session: { course: { program } } },
+      where: { session: { course: { program, term: CURRENT_TERM } } },
       include: { session: { select: { id: true, courseId: true, date: true, slot: true, professor: true } } },
     }),
   ]);
@@ -30,8 +31,10 @@ export type StudentRow = {
 
 /** Per-student standing across the whole programme. */
 export async function studentStandings(program: string): Promise<StudentRow[]> {
-  const { students, enrollments, attendance } = await consoleFacts(program);
+  const { courses, students, enrollments, attendance } = await consoleFacts(program);
   const totals = await effectiveSessionTotals([...new Set(enrollments.map((e) => e.courseId))]);
+
+  for (const course of courses) totals.set(course.id, creditClassTotal(course.credits, totals.get(course.id) ?? 0));
 
   const subjCount = new Map<string, number>();
   const termTotal = new Map<string, number>();

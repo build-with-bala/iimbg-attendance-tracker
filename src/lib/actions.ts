@@ -10,7 +10,10 @@ import { markOwnAttendance } from "@/lib/self-mark";
 export async function markSelf(formData: FormData) {
   const session = await auth();
   if (!session?.user?.email) throw new Error("unauth");
-  await markOwnAttendance(session.user.email, String(formData.get("sessionId")), normalizeStatus(formData.get("status")));
+  // Clicking the already-selected button sends CLEAR: undo a wrong mark so the
+  // class goes back to "not marked" (no row), rather than forcing a wrong status.
+  const raw = String(formData.get("status") ?? "").toUpperCase();
+  await markOwnAttendance(session.user.email, String(formData.get("sessionId")), raw === "CLEAR" ? null : normalizeStatus(raw));
   revalidatePath("/student");
 }
 
